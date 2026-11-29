@@ -143,3 +143,24 @@ test('the set and status commands, and the badge setting', async (t) => {
   assert.match((await f.commands.status({ args: [], sessionId: 's1' })).stdout, /loop: limit 250K, context no reading yet/);
   assert.equal((await f.commands.set({ args: ['off'], sessionId: 's1' })).stdout.trim(), 'Idle compact is off.');
 });
+
+test('an engine that cannot report unsent text gets nothing sent, and one warning', async (t) => {
+  t.mock.timers.enable({ apis: ['setInterval', 'Date'], now: 1e9 });
+  const f = fakeApi(t, { sessions: [{ sessionId: 's1', name: 'loop', status: undefined, draftPending: undefined }] });
+  await activate(f.api);
+  await f.commands.set({ args: ['on'], sessionId: 's1' });
+  f.handlers.status({ sessionId: 's1', state: 'idle', contextUsage: usage(300000, Date.now()) });
+  for (let i = 0; i < 3; i++) { t.mock.timers.tick(6 * MIN); await new Promise(setImmediate); }
+  assert.deepEqual(f.prompts, []);
+  assert.equal(f.toasts.filter((x) => x.id === 'idle-compact-engine').length, 1);
+});
+
+test('without status on the snapshot, the status seen in events decides', async (t) => {
+  t.mock.timers.enable({ apis: ['setInterval', 'Date'], now: 1e9 });
+  const f = fakeApi(t, { sessions: [{ sessionId: 's1', name: 'loop', status: undefined }] });
+  await activate(f.api);
+  await f.commands.set({ args: ['on'], sessionId: 's1' });
+  f.handlers.status({ sessionId: 's1', state: 'idle', contextUsage: usage(300000, Date.now()) });
+  t.mock.timers.tick(6 * MIN); await new Promise(setImmediate);
+  assert.equal(f.prompts.length, 1);
+});

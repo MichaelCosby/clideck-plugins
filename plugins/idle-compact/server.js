@@ -236,12 +236,25 @@ async function activate(api) {
     if (store.choices.has(id) && !(await api.getSession(id).catch(() => null))) choose(id, 'off');
   });
 
+  let warnedOldEngine = false;
   async function compact(id) {
     const s = compactor.get(id);
     const snap = await api.getSession(id).catch(() => null);
     if (!snap || !snap.live || snap.provider !== 'claude-code') return;
-    // The engine refuses anyway, but checking first keeps the log free of expected refusals.
-    if (snap.draftPending || snap.status !== 'idle') { compactor.noteActivity(id); return; }
+    // An engine without unsent-draft tracking would paste /compact onto a half-typed message: never send there.
+    if (typeof snap.draftPending !== 'boolean') {
+      if (!warnedOldEngine) {
+        warnedOldEngine = true;
+        api.log('this CliDeck engine does not report unsent prompt text; idle compact will not send anything');
+        api.toast('warn', { id: 'idle-compact-engine', title: 'Idle compact',
+          body: 'This CliDeck version can\'t tell when a prompt holds unsent text, so idle compact won\'t send anything. Update CliDeck to use it.' });
+      }
+      return;
+    }
+    // The engine refuses anyway, but checking first keeps the log free of expected refusals. Engines before the
+    // snapshot carried status fall back to the status this plugin tracked from events.
+    const status = snap.status === undefined ? s.status : snap.status;
+    if (snap.draftPending || status !== 'idle') { compactor.noteActivity(id); return; }
     const focus = String(api.getSetting('focus') || '').replace(/\s+/g, ' ').trim();
     const before = s.usage ? s.usage.usedTokens : null;
     s.firing = true;

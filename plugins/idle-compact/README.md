@@ -5,8 +5,10 @@ for a while. It is meant for long `/loop` sessions: Claude's own autocompact wai
 nearly full, so a loop can carry most of a million tokens into every run. Compacting at, say, 250K while the
 session sits between runs keeps each run cheaper without interrupting one.
 
-Needs a CliDeck engine with unsent-draft protection (the fork, from 2.7.0): CliDeck never sends `/compact` over text
-you have typed and not sent, and a compaction it sends no longer leaves the session looking busy.
+Needs a CliDeck engine that reports unsent prompt text to plugins (the MichaelCosby/clideck fork, after 2.7.0:
+"unsent text in a prompt holds off automated senders" and the `/compact` turn fix). With it, CliDeck never sends
+`/compact` over text you have typed and not sent, and a compaction no longer leaves the session looking busy. On an
+older engine the plugin sends nothing and says so once.
 
 ## Use
 
