@@ -14,6 +14,11 @@
       "id": "status",
       "name": "Status Indicators",
       "path": "plugins/status"
+    },
+    {
+      "id": "idle-compact",
+      "name": "Idle Compact",
+      "path": "plugins/idle-compact"
     }
   ]
 }
