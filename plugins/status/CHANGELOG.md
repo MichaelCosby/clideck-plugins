@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.3.0
+- A session with both a stage and a status shows both in its glyph, stage first (`🔍✅`, `⏳?`, `❗⛔`), and the label names both (`Done · in review`). Before, the more urgent one hid the other, so a done report made a stage's icon vanish. A stage icon that needs two characters on its own can't share and falls back to the old behaviour.
+
 ## 0.2.2
 - A status set by command (`status/report`, `status/questions`) during a turn is no longer undone by that same turn's closing `[status: …]` line, which agents often restate from habit (e.g. all zeros). The next turn's line counts as usual; a new prompt also ends the hold.
 

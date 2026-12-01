@@ -12,6 +12,9 @@ const LEVELS = ['you', 'waiting', 'active'];
 const LEVEL_TEXT = { you: 'needs you', waiting: 'waiting on something else', active: 'in progress' };
 const DEFAULT_ICON = { you: '❗', waiting: '⏳', active: '⚙' };
 const BLOCKED_ICON = '⛔';
+const DONE_ICON = '✅';
+// The status half of a combined glyph (the count moves to the label, since a glyph holds two characters).
+const STATUS_MARK = { blocked: BLOCKED_ICON, questions: '?', done: DONE_ICON };
 const MAX_LABEL = 60;
 const MAX_QUESTIONS = 20;
 const BADGE_LABEL = 32;
@@ -58,8 +61,15 @@ function parseStatusLine(text) {
   return status;
 }
 
-// One badge per session, so the most attention-worthy thing wins the label and glyph; the tooltip has it all.
+// A stage glyph as one character (dropping an emoji presentation selector), or '' when it needs more.
+function oneChar(glyph) {
+  const bare = glyph.replace(/\uFE0F/g, '');
+  return [...bare].length === 1 ? bare : '';
+}
+
+// One badge per session. The most attention-worthy thing leads the label; the tooltip has it all.
 // blocked > stage that needs the user > open questions > stage waiting on others > done > stage in progress
+// With both a stage and a status, the glyph shows both, stage first (e.g. 🔍✅), so neither hides the other.
 function badgeFor(entry, now) {
   const status = entry?.status, stage = entry?.stage;
   const questions = status?.questions || 0, blocked = Boolean(status?.blocked), done = Boolean(status?.done);
@@ -73,14 +83,24 @@ function badgeFor(entry, now) {
   if (!kind) return null;
 
   const withQuestions = questions ? ` · ?${questions}` : '';
+  const stageIcon = stage ? stage.icon || DEFAULT_ICON[stage.level] : '';
   let label, icon;
   if (kind === 'blocked') { label = `Blocked${withQuestions}`; icon = BLOCKED_ICON; }
   else if (kind === 'questions') { label = plural(questions, 'open question'); icon = questions > 9 ? '9+' : `?${questions}`; }
-  else if (kind === 'done') { label = 'Done'; icon = '✅'; }
+  else if (kind === 'done') { label = 'Done'; icon = DONE_ICON; }
   else {
     const suffix = `${withQuestions}${done ? ' · done' : ''}`;
     label = fit(stage.label, BADGE_LABEL - [...suffix].length) + suffix;
-    icon = stage.icon || DEFAULT_ICON[stage.level];
+    icon = stageIcon;
+  }
+  const statusKind = blocked ? 'blocked' : questions ? 'questions' : done ? 'done' : null;
+  if (stage && statusKind) {
+    if (kind !== 'stage') {   // status leads; the stage's own label fills what is left
+      const lead = kind === 'questions' ? `?${questions}` : label;
+      label = `${lead} · ${fit(stage.label, BADGE_LABEL - [...lead].length - 3)}`;
+    }
+    const lead = oneChar(stageIcon);
+    if (lead) icon = lead + STATUS_MARK[statusKind];   // otherwise the leading item's glyph alone, as before
   }
 
   const parts = [];

@@ -55,26 +55,34 @@ test('the badge shows the most attention-worthy thing and keeps the rest in the 
   assert.equal(badgeFor({ status: { questions: 0, blocked: false, done: false, at } }, now), null);
 
   const blocked = badgeFor({ status: { questions: 3, blocked: true, done: false, at }, stage: stage('you') }, now);
-  assert.equal(blocked.label, 'Blocked · ?3');
-  assert.equal(blocked.icon, '⛔');
+  assert.equal(blocked.label, 'Blocked · ?3 · waiting for CI');
+  assert.equal(blocked.icon, '❗⛔', 'stage and status share the glyph, stage first');
   assert.match(blocked.title, /3 open questions \(reported 5m ago\)/);
   assert.match(blocked.title, /Stage: waiting for CI \(needs you; set by Coordinator 5m ago\)/);
 
   assert.equal(badgeFor({ stage: stage('you', 'ready to close', '🧹'), status: { questions: 2, at } }, now).label, 'ready to close · ?2');
+  assert.equal(badgeFor({ stage: stage('you', 'ready to close', '🧹'), status: { questions: 2, at } }, now).icon, '🧹?');
   assert.equal(badgeFor({ stage: stage('you', 'ready to close', '🧹') }, now).icon, '🧹');
-  assert.equal(badgeFor({ status: { questions: 2, at }, stage: stage('waiting') }, now).label, '2 open questions');
+  const asked = badgeFor({ status: { questions: 2, at }, stage: stage('waiting') }, now);
+  assert.deepEqual([asked.label, asked.icon], ['?2 · waiting for CI', '⏳?']);
   assert.equal(badgeFor({ status: { questions: 1, at } }, now).label, '1 open question');
   assert.equal(badgeFor({ status: { questions: 3, at } }, now).icon, '?3', 'the count rides in the glyph, so the sidebar shows it');
   assert.equal(badgeFor({ status: { questions: 9, at } }, now).icon, '?9');
   assert.equal(badgeFor({ status: { questions: 12, at } }, now).icon, '9+', 'a glyph holds two characters');
   assert.equal(badgeFor({ stage: stage('waiting'), status: { done: true, at } }, now).label, 'waiting for CI · done');
-  assert.equal(badgeFor({ status: { done: true, at }, stage: stage('active', 'implementing') }, now).label, 'Done');
+  const reviewed = badgeFor({ status: { done: true, at }, stage: stage('active', 'in review', '🔍') }, now);
+  assert.deepEqual([reviewed.label, reviewed.icon], ['Done · in review', '🔍✅'], 'done no longer hides the stage');
+  assert.equal(badgeFor({ status: { done: true, at }, stage: stage('active', 'x', '⚙️') }, now).icon, '⚙✅', 'a presentation selector is dropped to fit');
+  assert.equal(badgeFor({ status: { done: true, at }, stage: stage('active', 'x', '🇺🇸') }, now).icon, '✅', 'a two-character stage glyph cannot share');
   const active = badgeFor({ stage: stage('active', 'implementing') }, now);
   assert.deepEqual([active.label, active.icon], ['implementing', '⚙']);
 
   const long = badgeFor({ stage: stage('you', 'draft, waiting for you to move it to waiting for review'), status: { questions: 12, at } }, now);
   assert.ok([...long.label].length <= 32, long.label);
   assert.match(long.label, /… · \?12$/);
+  const longer = badgeFor({ stage: stage('waiting', 'draft, waiting for you to move it to waiting for review'), status: { blocked: true, questions: 12, at } }, now);
+  assert.ok([...longer.label].length <= 32, longer.label);
+  assert.match(longer.label, /^Blocked · \?12 · draft.*…$/);
 });
 
 test('flags can appear anywhere and unknown flags are rejected', () => {
