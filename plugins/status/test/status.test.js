@@ -226,3 +226,18 @@ test('forget removes a session\'s badge', async (t) => {
   status.forget('bbbbbbbb-2');
   assert.equal(api.badges.has('bbbbbbbb-2'), false);
 });
+
+test('badges go on the preview line, with their text only when the setting asks for it', async (t) => {
+  const dir = fs.mkdtempSync(join(tmpdir(), 'status-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const api = fakeApi(dir);
+  let showLabel = false;
+  const status = createStatus(api, { display: () => ({ showLabel }) });
+  t.after(() => status.stop());
+  status.onFinal({ sessionId: 'bbbbbbbb-2', text: '[status: done=yes]' });
+  assert.equal(api.badges.get('bbbbbbbb-2').placement, 'preview');
+  assert.equal(api.badges.get('bbbbbbbb-2').showLabel, undefined);
+  showLabel = true;
+  status.publish('bbbbbbbb-2');
+  assert.equal(api.badges.get('bbbbbbbb-2').showLabel, true, 'a settings change republishes');
+});

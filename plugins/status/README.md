@@ -26,6 +26,8 @@ blocked > stage `--you` > open questions > stage `--waiting` > done > stage `--a
 Sessions are named by id, id prefix, name (the caller's own project first) or `@project/name`.
 `--icon` takes one emoji or one or two characters; without it the level picks a default (❗ ⏳ ⚙). The
 sidebar shows only a badge's glyph, so open questions use `?3` (`9+` above nine) to show the count there.
+Badges sit at the start of each session's preview line, so they line up down the sidebar; turn on
+**Show the status text in the sidebar** in the plugin's settings to show the label after them too.
 When a session has both a stage and a status, the glyph shows both, stage first: `🔍✅` (in review, done),
 `⏳?` (waiting, open questions; the count is in the label), `❗⛔` (needs you, blocked). A stage icon that
 takes two characters on its own (a flag, say) can't share, and the more urgent of the two shows alone.

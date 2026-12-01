@@ -192,7 +192,9 @@ function normalizeEntry(raw) {
   return Object.keys(entry).length ? entry : null;
 }
 
-function createStatus(api, { now = Date.now } = {}) {
+// display(): { showLabel } from the plugin's settings. Badges go on the sidebar's preview line, where they line up
+// down the list (older CliDecks ignore the placement and show them beside the name).
+function createStatus(api, { now = Date.now, display = () => ({}) } = {}) {
   const file = join(api.dataDir, 'state.json');
   const entries = new Map();   // sessionId -> { status?, questionList?, stage? }
   const shown = new Map();     // sessionId -> JSON of the badge last handed to CliDeck
@@ -228,7 +230,8 @@ function createStatus(api, { now = Date.now } = {}) {
   function publish(id, { actions = true } = {}) {
     const entry = entries.get(id);
     if (entry && !actionable(entry)) entries.delete(id);
-    const badge = badgeFor(entries.get(id), now());
+    const found = badgeFor(entries.get(id), now());
+    const badge = found && { ...found, placement: 'preview', ...(display().showLabel ? { showLabel: true } : {}) };
     const json = JSON.stringify(badge);
     if (shown.get(id) !== json) {
       shown.set(id, json);
@@ -444,7 +447,8 @@ async function activate(api) {
     api.log('this CliDeck has no server-side badges (needs 2.4 or newer); the status plugin does nothing.');
     return;
   }
-  const status = createStatus(api);
+  const status = createStatus(api, { display: () => ({ showLabel: api.getSetting?.('sidebar-text') === true }) });
+  api.onSettingsChange?.(() => { for (const id of status.entries.keys()) status.publish(id, { actions: false }); });
   for (const [name, handler] of Object.entries(status.commands)) api.registerCommand(name, handler);
   api.onEvent('agent.final', (event) => status.onFinal(event));
   api.onEvent('turn.user', (event) => status.onUserTurn(event));

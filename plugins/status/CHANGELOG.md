@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.0
+- Badges sit at the start of each session's preview line (the second line of its sidebar row), so they line up down the sidebar instead of following the end of the name. Needs a CliDeck with badge placement; older ones keep them beside the name.
+- New setting **Show the status text in the sidebar** (off by default) puts the label after the icons, e.g. `🔍✅ Done · in review`.
+
 ## 0.3.0
 - A session with both a stage and a status shows both in its glyph, stage first (`🔍✅`, `⏳?`, `❗⛔`), and the label names both (`Done · in review`). Before, the more urgent one hid the other, so a done report made a stage's icon vanish. A stage icon that needs two characters on its own can't share and falls back to the old behaviour.
 
