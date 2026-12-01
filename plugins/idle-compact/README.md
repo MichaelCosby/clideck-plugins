@@ -14,8 +14,8 @@ older engine the plugin sends nothing and says so once.
 
 Idle compact is off until you turn it on for a session:
 
-- **Session menu → Enable idle compact** uses the default limit. Once it's on, the menu offers other limits
-  (150K, 250K, 400K) and **Disable idle compact**.
+- The session menu shows **Idle compact: off**, or the limit in force, such as **Idle compact: 250K**. Choose it
+  to pick a limit (100K to 1M, with the current one checked) or Off.
 - From inside the session, the agent (or you) can run `clideck idle-compact/set 250k`, `on` or `off`.
 - `clideck idle-compact/status` shows the limit, the latest context reading and how long the session has been
   idle; `--all` lists every running Claude session.
@@ -43,7 +43,7 @@ the token count before it.
 
 | Setting | Default | |
 |---|---|---|
-| Token limit | 250000 | The default limit for sessions that use it. |
+| Token limit | 250000 | The limit marked as the default in the menu's picker, and what `set on` uses. |
 | Percent of context window | 0 (off) | Also compact at this share of the window. |
 | Idle minutes | 5 | How long the session must be idle. Under 60 keeps Claude's prompt cache warm, so the compaction itself is cheaper. |
 | Compaction focus | (empty) | Instructions sent with `/compact`. |

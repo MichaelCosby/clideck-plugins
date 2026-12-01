@@ -74,7 +74,7 @@ function fakeApi(t, { settings = {}, sessions = [] } = {}) {
   const dataDir = fs.mkdtempSync(join(tmpdir(), 'idle-compact-'));
   t.after(() => fs.rmSync(dataDir, { recursive: true, force: true }));
   const values = { 'token-limit': 250000, 'percent-limit': 0, 'idle-minutes': 5, focus: '', 'show-badge': true, toast: true, ...settings };
-  const handlers = {}, commands = {}, actions = {}, badges = new Map(), prompts = [], toasts = [];
+  const handlers = {}, commands = {}, clientHandlers = {}, sentToClients = [], badges = new Map(), prompts = [], toasts = [];
   const snapshots = new Map(sessions.map((s) => [s.sessionId, { provider: 'claude-code', live: true, status: 'idle', draftPending: false, ...s }]));
   let refuse = null;
   const api = {
@@ -85,23 +85,26 @@ function fakeApi(t, { settings = {}, sessions = [] } = {}) {
     getSession: async (id) => snapshots.get(id) || null,
     onEvent: (type, fn) => { handlers[type] = fn; },
     registerCommand: (name, fn) => { commands[name] = fn; },
-    registerAction: (a) => { actions[a.id] = a; },
+    onClientMessage: (event, fn) => { clientHandlers[event] = fn; },
+    sendToClients: (event, data) => sentToClients.push({ event, data }),
     setSessionBadge: (id, b) => { if (b) badges.set(id, b); else badges.delete(id); },
     toast: (kind, o) => toasts.push({ kind, ...o }),
     sendPrompt: async (id, text) => { if (refuse) throw new Error(refuse); prompts.push({ id, text }); return true; },
   };
-  return { api, dataDir, handlers, commands, actions, badges, prompts, toasts, snapshots, refuse: (r) => { refuse = r; } };
+  const fromClient = (event, data) => new Promise((resolve) => clientHandlers[event](data, { requestId: 'r', reply: (e, d) => { resolve({ event: e, data: d }); return true; } }));
+  return { api, dataDir, handlers, commands, fromClient, sentToClients, badges, prompts, toasts, snapshots, refuse: (r) => { refuse = r; } };
 }
 
 test('end to end: the menu turns it on, an idle session over the limit gets /compact once', async (t) => {
   t.mock.timers.enable({ apis: ['setInterval', 'Date'], now: 1e9 });
   const f = fakeApi(t, { settings: { focus: 'keep the open TODOs' }, sessions: [{ sessionId: 's1', name: 'loop' }] });
   await activate(f.api);
-  const ctx = { session: { id: 's1', provider: 'claude-code', live: true } };
-  assert(f.actions.enable.when(ctx)); assert(!f.actions.disable.when(ctx));
-  f.actions.enable.run(ctx);
+  assert.deepEqual((await f.fromClient('get-state')).data, { choices: {}, defaultLimit: 250000 });
+  const reply = await f.fromClient('set', { sessionId: 's1', limit: '250000' });
+  assert.deepEqual(reply.data, { ok: true, text: 'loop: Idle compact at 250K tokens.' });
+  assert.deepEqual(f.sentToClients.at(-1), { event: 'state', data: { choices: { s1: 250000 }, defaultLimit: 250000 } }, 'every browser learns the new limit');
   assert.equal(f.badges.get('s1').label, 'Compact ≥250K');
-  assert.deepEqual(JSON.parse(fs.readFileSync(join(f.dataDir, 'sessions.json'), 'utf8')), { s1: 'default' }, 'the choice persists');
+  assert.deepEqual(JSON.parse(fs.readFileSync(join(f.dataDir, 'sessions.json'), 'utf8')), { s1: 250000 }, 'the choice persists');
 
   f.handlers.status({ sessionId: 's1', state: 'idle', contextUsage: usage(320000, Date.now()) });
   t.mock.timers.tick(4 * MIN); await new Promise(setImmediate);
@@ -142,6 +145,9 @@ test('the set and status commands, and the badge setting', async (t) => {
   assert.equal((await f.commands.set({ args: ['on'], sessionId: 'x' })).exitCode, 1, 'Claude only');
   assert.match((await f.commands.status({ args: [], sessionId: 's1' })).stdout, /loop: limit 250K, context no reading yet/);
   assert.equal((await f.commands.set({ args: ['off'], sessionId: 's1' })).stdout.trim(), 'Idle compact is off.');
+  assert.equal((await f.commands.set({ args: ['on'], sessionId: 's1' })).stdout.trim(), 'Idle compact at 250K tokens.', 'on means the default limit');
+  assert.equal((await f.fromClient('set', { sessionId: 's1', limit: 'off' })).data.ok, true);
+  assert.equal((await f.fromClient('set', { sessionId: 'x', limit: '250000' })).data.ok, false, 'Claude only, from the menu too');
 });
 
 test('an engine that cannot report unsent text gets nothing sent, and one warning', async (t) => {
@@ -163,4 +169,42 @@ test('without status on the snapshot, the status seen in events decides', async 
   f.handlers.status({ sessionId: 's1', state: 'idle', contextUsage: usage(300000, Date.now()) });
   t.mock.timers.tick(6 * MIN); await new Promise(setImmediate);
   assert.equal(f.prompts.length, 1);
+});
+
+test('client menu: one line showing the limit in force, and a picker to change it', async () => {
+  const { activate: activateClient } = await import('../client.js');
+  const actions = new Map(), sent = [], handlers = {}, pickers = [];
+  let pick = null;
+  const api = {
+    registerAction: (a) => { actions.set(a.id, a); return () => actions.delete(a.id); },
+    send: (event, data) => sent.push({ event, data }),
+    onMessage: (event, fn) => { handlers[event] = fn; return () => {}; },
+    openPicker: async (options) => { pickers.push(options); return pick; },
+    toast() {},
+  };
+  activateClient(api);
+  assert.deepEqual(sent, [{ event: 'get-state', data: undefined }]);
+  const ctx = (id, provider = 'claude-code') => ({ session: { id, name: id, provider } });
+  const shown = (c) => [...actions.values()].filter((a) => a.when(c)).map((a) => a.label);
+
+  handlers.state({ choices: { a: 250000, b: 320000 }, defaultLimit: 250000 });
+  assert.deepEqual(shown(ctx('a')), ['Idle compact: 250K']);
+  assert.deepEqual(shown(ctx('b')), ['Idle compact: 320K'], 'an exact limit set from the CLI shows as set');
+  assert.deepEqual(shown(ctx('c')), ['Idle compact: off']);
+  assert.deepEqual(shown(ctx('d', 'codex')), [], 'Claude sessions only');
+
+  pick = '400000';
+  await [...actions.values()].find((a) => a.when(ctx('a'))).run(ctx('a'));
+  const items = pickers.at(-1).items;
+  assert.equal(items.find((i) => i.id === '250000').glyph, '✓', 'the limit in force is checked');
+  assert.match(items.find((i) => i.id === '250000').label, /default/);
+  assert.deepEqual(sent.at(-1), { event: 'set', data: { sessionId: 'a', limit: '400000' } });
+
+  pick = 'off';
+  await [...actions.values()].find((a) => a.when(ctx('b'))).run(ctx('b'));
+  assert(pickers.at(-1).items.some((i) => i.id === '320000' && i.glyph === '✓'), 'a custom limit is listed and checked');
+  assert.deepEqual(sent.at(-1), { event: 'set', data: { sessionId: 'b', limit: 'off' } });
+
+  handlers.state({ choices: { a: 400000 }, defaultLimit: 250000 });
+  assert(![...actions.values()].some((a) => a.label === 'Idle compact: 320K'), 'labels no session uses are dropped');
 });

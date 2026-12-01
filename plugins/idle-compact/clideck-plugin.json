@@ -1,27 +1,71 @@
 {
   "id": "idle-compact",
   "name": "Idle Compact",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "apiVersion": 1,
-  "description": "Compact a Claude Code session's context once it passes a token limit, but only while the session sits idle. Turn it on per session from the session menu.",
+  "description": "Compact a Claude Code session's context once it passes a token limit, but only while the session sits idle. Choose the limit per session from the session menu.",
   "icon": "⇣",
   "commands": [
-    { "name": "status", "description": "Show idle-compact state for this session, or every session with --all.", "usage": "idle-compact/status [--all]" },
-    { "name": "set", "description": "Set idle compact for this session: a token limit like 250k, on (the default limit) or off.", "usage": "idle-compact/set <250k|on|off>" }
+    {
+      "name": "status",
+      "description": "Show idle-compact state for this session, or every session with --all.",
+      "usage": "idle-compact/status [--all]"
+    },
+    {
+      "name": "set",
+      "description": "Set idle compact for this session: a token limit like 250k, on (the default limit) or off.",
+      "usage": "idle-compact/set <250k|on|off>"
+    }
   ],
   "guide": "If you run a long /loop and the user wants its context compacted between runs, run `clideck idle-compact/set 250k` (or the limit they name). CliDeck then sends /compact while you are idle and over that many tokens. Don't run /compact yourself for that.",
   "settings": [
-    { "key": "token-limit", "label": "Token limit", "type": "number", "default": 250000, "min": 10000, "max": 2000000,
-      "description": "Compact once the session's context holds at least this many tokens. Sessions can use their own limit from the session menu." },
-    { "key": "percent-limit", "label": "Percent of context window", "type": "number", "default": 0, "min": 0, "max": 100,
-      "description": "Also compact at this share of the model's context window. 0 turns it off." },
-    { "key": "idle-minutes", "label": "Idle minutes", "type": "number", "default": 5, "min": 1, "max": 180,
-      "description": "How long the session must sit idle first. Under 60 keeps Claude's prompt cache warm, so the compaction costs less." },
-    { "key": "focus", "label": "Compaction focus", "type": "text", "default": "",
-      "description": "Optional instructions sent with /compact, such as what to keep." },
-    { "key": "show-badge", "label": "Show badge", "type": "toggle", "default": true,
-      "description": "Mark sessions with idle compact on, in the sidebar and the terminal header." },
-    { "key": "toast", "label": "Notify when compacting", "type": "toggle", "default": true,
-      "description": "Show a notice each time a session is compacted." }
+    {
+      "key": "token-limit",
+      "label": "Token limit",
+      "type": "number",
+      "default": 250000,
+      "min": 10000,
+      "max": 2000000,
+      "description": "The limit marked as the default in the session menu's picker, and what `idle-compact/set on` uses."
+    },
+    {
+      "key": "percent-limit",
+      "label": "Percent of context window",
+      "type": "number",
+      "default": 0,
+      "min": 0,
+      "max": 100,
+      "description": "Also compact at this share of the model's context window. 0 turns it off."
+    },
+    {
+      "key": "idle-minutes",
+      "label": "Idle minutes",
+      "type": "number",
+      "default": 5,
+      "min": 1,
+      "max": 180,
+      "description": "How long the session must sit idle first. Under 60 keeps Claude's prompt cache warm, so the compaction costs less."
+    },
+    {
+      "key": "focus",
+      "label": "Compaction focus",
+      "type": "text",
+      "default": "",
+      "description": "Optional instructions sent with /compact, such as what to keep."
+    },
+    {
+      "key": "show-badge",
+      "label": "Show badge",
+      "type": "toggle",
+      "default": true,
+      "description": "Mark sessions with idle compact on, in the sidebar and the terminal header."
+    },
+    {
+      "key": "toast",
+      "label": "Notify when compacting",
+      "type": "toggle",
+      "default": true,
+      "description": "Show a notice each time a session is compacted."
+    }
   ]
 }

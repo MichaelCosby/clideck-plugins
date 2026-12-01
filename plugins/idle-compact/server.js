@@ -12,7 +12,6 @@ const { mkdirSync, readFileSync, writeFileSync, appendFileSync, renameSync } = r
 const { join } = require('path');
 
 const TICK_MS = 30 * 1000;
-const PRESETS = [150000, 250000, 400000];
 
 function formatTokens(n) {
   if (!Number.isFinite(n)) return '?';
@@ -162,7 +161,7 @@ async function activate(api) {
     store.set(id, value);
     if (value !== 'off') compactor.rearm(id);
     paintBadges();
-    api.refreshActions();
+    publish();
   }
   const isClaude = (c) => c?.session?.provider === 'claude-code';
   const choiceOf = (c) => store.choices.get(c?.session?.id);
@@ -170,28 +169,27 @@ async function activate(api) {
     const limit = compactor.limitFor(id);
     return limit === null ? 'Idle compact is off.' : `Idle compact at ${formatTokens(limit)} tokens.`;
   };
-  if (typeof api.registerAction === 'function') {
-    api.registerAction({
-      id: 'enable', label: 'Enable idle compact', icon: '⇣', placements: ['session.menu'],
-      description: 'Send /compact once this session is idle and over the token limit.',
-      when: (c) => isClaude(c) && choiceOf(c) === undefined,
-      run: (c) => { choose(c.session.id, 'default'); api.toast('success', { id: 'idle-compact', title: 'Idle compact', body: describe(c.session.id) }); },
-    });
-    for (const tokens of PRESETS) {
-      api.registerAction({
-        id: `limit-${tokens}`, label: `Idle compact at ${formatTokens(tokens)}`, icon: '⇣', placements: ['session.menu'],
-        when: (c) => isClaude(c) && choiceOf(c) !== undefined && compactor.limitFor(c.session.id) !== tokens,
-        run: (c) => { choose(c.session.id, tokens); api.toast('success', { id: 'idle-compact', title: 'Idle compact', body: describe(c.session.id) }); },
-      });
+  // The session menu lives in client.js: it needs the browser's picker to choose a limit. It learns each
+  // session's limit from this state.
+  const clientState = () => ({
+    choices: Object.fromEntries([...store.choices.keys()].map((id) => [id, compactor.limitFor(id)])),
+    defaultLimit: read().tokenLimit,
+  });
+  const publish = () => api.sendToClients('state', clientState());
+  api.onClientMessage('get-state', (_data, context) => context.reply('state', clientState()));
+  api.onClientMessage('set', async (data, context) => {
+    const id = String(data?.sessionId || '');
+    const value = data?.limit === 'off' ? 'off' : parseLimit(String(data?.limit ?? ''));
+    const session = id && await api.getSession(id).catch(() => null);
+    if (!session || session.provider !== 'claude-code' || value === null) {
+      context.reply('result', { ok: false, text: 'Idle compact works with Claude Code sessions only.' });
+      return;
     }
-    api.registerAction({
-      id: 'disable', label: 'Disable idle compact', icon: '✕', placements: ['session.menu'],
-      when: (c) => isClaude(c) && choiceOf(c) !== undefined,
-      run: (c) => { choose(c.session.id, 'off'); api.toast('success', { id: 'idle-compact', title: 'Idle compact', body: 'Idle compact is off.' }); },
-    });
-  }
+    choose(id, value === 'default' ? read().tokenLimit : value);
+    context.reply('result', { ok: true, text: `${session.name || 'This session'}: ${describe(id)}` });
+  });
   paintBadges();
-  api.onSettingsChange(() => { paintBadges(); api.refreshActions(); });
+  api.onSettingsChange(() => { paintBadges(); publish(); });
 
   // ── commands ────────────────────────────────────────────────────────────────────────────────────────────
   function statusLine(id, name) {
@@ -216,7 +214,7 @@ async function activate(api) {
     if (session.provider !== 'claude-code') return { stderr: 'Idle compact works with Claude Code sessions only.\n', exitCode: 1 };
     const value = parseLimit(args[0]);
     if (value === null) return { stderr: 'Give a token limit from 10k to 2m (like 250k), on, or off.\n', exitCode: 2 };
-    choose(sessionId, value);
+    choose(sessionId, value === 'default' ? read().tokenLimit : value);
     return { stdout: `${describe(sessionId)}\n` };
   });
 
