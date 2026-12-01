@@ -159,6 +159,7 @@ function normalizeEntry(raw) {
       questions: Math.min(99, Math.max(0, Number.parseInt(s.questions, 10) || 0)),
       blocked: Boolean(s.blocked), done: Boolean(s.done), at: Number(s.at) || Date.now(),
     };
+    if (s.byCommand) entry.status.byCommand = true;
   }
   if (Array.isArray(raw?.questionList)) entry.questionList = raw.questionList.map((q) => clean(q)).filter(Boolean).slice(0, MAX_QUESTIONS);
   const g = raw?.stage;
@@ -226,8 +227,16 @@ function createStatus(api, { now = Date.now } = {}) {
   }
 
   // ── events ──────────────────────────────────────────────────────────────────
+  // A status the agent set by command during this turn is deliberate, so it outranks the turn's own closing
+  // line (often restated from habit, e.g. all zeros). From the next turn on, the line counts again.
   function onFinal(event) {
     const id = event.sessionId;
+    const entry = id && entries.get(id);
+    if (entry?.status?.byCommand) {
+      delete entry.status.byCommand;
+      save();
+      return;
+    }
     const parsed = id && parseStatusLine(event.text);
     if (!parsed) return;   // no line: keep what we had
     touch(id, (entry) => {
@@ -239,10 +248,16 @@ function createStatus(api, { now = Date.now } = {}) {
 
   // A new prompt means the user answered (so not blocked) and there is new work (so not done). Open
   // questions stay until the agent restates them.
+  // It also ends the hold of a command-set status, for a turn that ended without a final message.
   function onUserTurn(event) {
     const id = event.sessionId, entry = id && entries.get(id);
-    if (!entry?.status || !(entry.status.blocked || entry.status.done)) return;
-    touch(id, (e) => { e.status = { ...e.status, blocked: false, done: false }; });
+    if (!entry?.status) return;
+    const { byCommand, ...rest } = entry.status;
+    if (!(rest.blocked || rest.done)) {
+      if (byCommand) { entry.status = rest; save(); }
+      return;
+    }
+    touch(id, (e) => { e.status = { ...rest, blocked: false, done: false }; });
   }
 
   function forget(id) {
@@ -276,7 +291,7 @@ function createStatus(api, { now = Date.now } = {}) {
     if (parsed.rest.length) return fail('Usage: status/report [--questions N] [--blocked] [--done]');
     const n = parsed.flags.questions === undefined ? 0 : Number.parseInt(parsed.flags.questions, 10);
     if (!Number.isFinite(n) || n < 0) return fail('--questions needs a number.');
-    const status = { questions: Math.min(99, n), blocked: Boolean(parsed.flags.blocked), done: Boolean(parsed.flags.done), at: now() };
+    const status = { questions: Math.min(99, n), blocked: Boolean(parsed.flags.blocked), done: Boolean(parsed.flags.done), at: now(), byCommand: true };
     touch(sessionId, (entry) => {
       entry.status = status;
       if (status.questions !== (entry.questionList?.length || 0)) delete entry.questionList;
@@ -295,7 +310,7 @@ function createStatus(api, { now = Date.now } = {}) {
     const list = parsed.flags.clear ? [] : parsed.rest.map((q) => clean(q)).filter(Boolean).slice(0, MAX_QUESTIONS);
     touch(sessionId, (e) => {
       e.questionList = list;
-      e.status = { blocked: false, done: false, ...e.status, questions: list.length, at: now() };
+      e.status = { blocked: false, done: false, ...e.status, questions: list.length, at: now(), byCommand: true };
     });
     return ok(list.length ? `Recorded ${plural(list.length, 'open question')}.` : 'Cleared your open questions.');
   }

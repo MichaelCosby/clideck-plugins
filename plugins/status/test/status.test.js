@@ -99,6 +99,27 @@ test('targets resolve by id, project-local name, @project/name or id prefix, and
   assert.match(resolveTarget('TICKET-1', SESSIONS, PROJECTS, undefined).error, /matches 2 sessions/);
 });
 
+test('a status set by command during a turn outranks that turn\'s closing line, but not the next one', async (t) => {
+  const { status, api, cmd } = setup(t);
+  const id = 'aaaaaaaa-1', empty = 'Finished.\n[status: questions=0 blocked=no done=no]';
+  await cmd('report', ['--blocked', '--questions', '2']);
+  status.onFinal({ sessionId: id, text: empty });
+  assert.equal(api.badges.get(id).label, 'Blocked · ?2', 'the line of the same turn does not undo the command');
+  status.onFinal({ sessionId: id, text: '[status: questions=1 blocked=yes]' });
+  assert.equal(api.badges.get(id).label, 'Blocked · ?1', 'the next turn\'s line counts again');
+
+  status.onUserTurn({ sessionId: id });
+  await cmd('questions', ['Ship on Friday?']);
+  status.onFinal({ sessionId: id, text: empty });
+  assert.equal(api.badges.get(id).label, '1 open question');
+  assert.deepEqual(status.entries.get(id).questionList, ['Ship on Friday?'], 'the recorded list survives too');
+
+  await cmd('report', ['--questions', '3']);
+  status.onUserTurn({ sessionId: id });   // the turn ended without a final message (e.g. a question menu)
+  status.onFinal({ sessionId: id, text: empty });
+  assert.equal(api.badges.has(id), false, 'a new prompt ends the hold');
+});
+
 test('an end-of-turn line sets the badge, and a new prompt clears blocked and done but keeps questions', async (t) => {
   const { status, api } = setup(t);
   status.onFinal({ sessionId: 'bbbbbbbb-2', text: 'Need input.\n[status: questions=2 blocked=yes done=no]' });
@@ -125,6 +146,7 @@ test('report and questions are for the caller only, and a changed count drops a 
   await cmd('questions', ['Ship on Friday?', 'Rename the flag?'], 'bbbbbbbb-2');
   assert.deepEqual(status.entries.get('bbbbbbbb-2').questionList, ['Ship on Friday?', 'Rename the flag?']);
   assert.match((await cmd('questions', [], 'bbbbbbbb-2')).stdout, /1\. Ship on Friday\?\n2\. Rename the flag\?/);
+  status.onUserTurn({ sessionId: 'bbbbbbbb-2' });   // a later turn, so its line counts
   status.onFinal({ sessionId: 'bbbbbbbb-2', text: '[status: questions=3]' });
   assert.equal(status.entries.get('bbbbbbbb-2').questionList, undefined, 'the list no longer matches the count');
   await cmd('questions', ['--clear'], 'bbbbbbbb-2');

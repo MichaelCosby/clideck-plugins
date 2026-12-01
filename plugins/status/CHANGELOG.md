@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.2.2
+- A status set by command (`status/report`, `status/questions`) during a turn is no longer undone by that same turn's closing `[status: …]` line, which agents often restate from habit (e.g. all zeros). The next turn's line counts as usual; a new prompt also ends the hold.
+
 ## 0.2.1
 - The done badge uses the ✅ emoji instead of a plain ✓, so it stands out and is not confused with other plugins’ check marks.
 
